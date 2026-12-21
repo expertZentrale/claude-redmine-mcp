@@ -172,3 +172,42 @@ def test_animated_gif_passes_unchanged():
     data, fmt, _ = images.prepare(gif)
 
     assert (data, fmt) == (gif, 'gif')
+
+
+def test_too_many_pixels_are_refused_before_decoding(monkeypatch):
+    # A few KB of PNG, 56 megapixels once decoded
+    png = _image('PNG', size=(8000, 7000), mode='1', color=0)
+    assert len(png) < 100_000
+    monkeypatch.setattr(Image.Image, 'load', lambda self: pytest.fail('decoded'))
+
+    with pytest.raises(images.ImageError, match='8000x7000 px, more than 50 megapixels'):
+        images.prepare(png)
+
+
+@pytest.mark.parametrize('fmt', ['PNG', 'JPEG'])
+def test_truncated_image_is_refused(fmt):
+    data = _noise(fmt, (200, 150))
+
+    with pytest.raises(images.ImageError, match='not a readable image'):
+        images.prepare(data[: len(data) * 2 // 3])
+
+
+@pytest.mark.parametrize('size', [(1937, 1937), (2577, 100), (4000, 3000), (3001, 1999), (100, 40_000)])
+def test_target_size_stays_within_the_limits(size):
+    width, height = images._target_size(*size)
+
+    assert width * height <= images.MAX_PIXELS
+    assert max(width, height) <= images.MAX_EDGE
+    # Aspect ratio kept: rounding down takes less than a pixel off each side,
+    # width * H - height * W = b * W - a * H with a, b in [0, 1)
+    assert abs(width * size[1] - height * size[0]) < max(size)
+
+
+def test_large_jpeg_is_decoded_at_reduced_size():
+    jpeg = _image('JPEG', size=(6000, 4000), mode='L', color=128)
+
+    data, fmt, info = images.prepare(jpeg)
+
+    image = Image.open(io.BytesIO(data))
+    assert (fmt, image.size) == ('jpeg', images._target_size(6000, 4000))
+    assert (info['width'], info['height']) == image.size
