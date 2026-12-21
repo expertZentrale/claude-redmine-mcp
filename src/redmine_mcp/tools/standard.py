@@ -2,12 +2,14 @@
 Core Redmine: projects, issues, time tracking, versions, wiki, search and reference data.
 """
 
+import mimetypes
 from typing import Annotated, Any, Literal
 
+from mcp.server.mcpserver import Image
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
-from .. import serialize
+from .. import images, serialize
 from . import changed, compact, merge_extra, page, require_one
 
 Project = Annotated[str, Field(description='Project identifier (e.g. "support") or numeric id')]
@@ -33,6 +35,22 @@ REFERENCE_DATA = {
     'groups': lambda r: r.group.all(),
 }
 MAX_DOWNLOAD_BYTES = 5_000_000
+# Photos from phones are larger, images.prepare scales them down
+MAX_IMAGE_DOWNLOAD_BYTES = 25_000_000
+TEXT_CONTENT_TYPES = ('application/json', 'application/xml', 'image/svg+xml')
+
+
+def _content_type(attachment):
+    """
+    The content type Redmine stored, from the file name when that is missing or generic (some mail clients and
+    browsers upload screenshots as application/octet-stream).
+    """
+    content_type = (attachment.get('content_type') or '').split(';')[0].strip().lower()
+
+    if content_type in ('', 'application/octet-stream'):
+        content_type = mimetypes.guess_type(attachment.get('filename') or '')[0] or content_type
+
+    return content_type
 
 
 def register(tool, redmine):
@@ -197,24 +215,45 @@ def register(tool, redmine):
     @tool()
     def get_attachment(
         attachment_id: int,
-        include_content: Annotated[bool, Field(description='Return the content of text files')] = False,
+        include_content: Annotated[
+            bool, Field(description='Return the content: text files as text, images as an image to look at')
+        ] = False,
         max_chars: int = 50_000,
-    ) -> dict:
-        """Metadata of an attachment and, for text files, optionally its content."""
+    ) -> dict | list[dict | Image]:
+        """
+        Metadata of an attachment and, optionally, its content: text files as text, images (screenshots, photos)
+        as an image. Images in descriptions and notes (!name.png!, ![](name.png)) are attachments of the issue,
+        get_issue lists them with their ids.
+        """
         attachment = redmine.attachment.get(attachment_id)
         result = serialize.resource(attachment)
 
-        if include_content:
-            content_type = result.get('content_type') or ''
+        if not include_content:
+            return result
 
-            if not content_type.startswith('text/') and content_type not in ('application/json', 'application/xml'):
-                result['content_error'] = f'Content of {content_type or "unknown"} files is not returned'
-            elif (result.get('filesize') or 0) > MAX_DOWNLOAD_BYTES:
+        content_type = _content_type(result)
+        size = result.get('filesize') or 0
+
+        if content_type.startswith('text/') or content_type in TEXT_CONTENT_TYPES:
+            if size > MAX_DOWNLOAD_BYTES:
                 result['content_error'] = f'File is larger than {MAX_DOWNLOAD_BYTES // 1_000_000} MB'
             else:
                 text = attachment.download().content.decode('utf-8', errors='replace')
                 result['content'] = text[:max_chars]
                 result['content_truncated'] = len(text) > max_chars
+        elif content_type.startswith('image/'):
+            if size > MAX_IMAGE_DOWNLOAD_BYTES:
+                result['content_error'] = f'Image is larger than {MAX_IMAGE_DOWNLOAD_BYTES // 1_000_000} MB'
+            else:
+                try:
+                    data, fmt, info = images.prepare(attachment.download().content)
+                except images.ImageError as e:
+                    result['content_error'] = f'Image cannot be shown: {e}'
+                else:
+                    result['image'] = info
+                    return [result, Image(data=data, format=fmt)]
+        else:
+            result['content_error'] = f'Content of {content_type or "unknown"} files is not returned'
 
         return result
 
