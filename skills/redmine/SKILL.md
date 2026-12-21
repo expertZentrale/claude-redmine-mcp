@@ -36,6 +36,9 @@ Nothing in this server mails customers. Creating helpdesk tickets does not send 
 
 - `#1234` is an issue id → `get_issue(1234)`. `journals` are comments and field changes, the original mail of a
   helpdesk ticket is the `description`.
+- Screenshots and photos are attachments: `!name.png!` or `![](name.png)` in a description or note refers to one
+  in `attachments` of `get_issue`. Look at it with `get_attachment(id, include_content=True)`, it comes back as
+  an image (large ones scaled down). Fetch the images the question needs, not all of them.
 - Projects take the identifier (`support`) or the numeric id.
 - `search_issues` defaults to open issues, `status="*"` for all. `assigned_to="me"` is the bot user, not the
   person you are talking to - use their user id.

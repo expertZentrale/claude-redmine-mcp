@@ -33,7 +33,7 @@ seiner Rolle. Antworten von Claude decken also nur diese Projekte ab.
 | Wiki | `list_wiki_pages`, `get_wiki_page` | `/projects/:id/wiki/…` | Wiki anzeigen |
 | Volltextsuche | `search` | `GET /search.json` | je nach Objekt |
 | Stammdaten (Status, Tracker, Prioritäten, Aktivitäten, gespeicherte Abfragen, Rollen) | `list_reference_data` | diverse | Custom Fields und Gruppen nur Admin |
-| Anhang (Metadaten, Textinhalt bis 5 MB) | `get_attachment` | `/attachments/:id` | wie das Objekt |
+| Anhang (Metadaten, Textinhalt bis 5 MB, Bilder bis 25 MB als Bild, große verkleinert) | `get_attachment` | `/attachments/:id` | wie das Objekt |
 | **Schreiben:** Issue anlegen/ändern/kommentieren, Zeit buchen, Beziehung, Wiki-Seite | `create_issue`, `update_issue`, `log_time`, `create_issue_relation`, `save_wiki_page` | `POST`/`PUT` | Tickets hinzufügen/bearbeiten, Notizen hinzufügen, Aufwände buchen, Wiki bearbeiten |
 
 Filter für `search_issues` folgen der Redmine-Syntax mit Operator-Präfix: `~text` (enthält), `>=2026-01-01`,

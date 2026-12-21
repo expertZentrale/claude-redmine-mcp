@@ -36,7 +36,7 @@ jobs:
         env:
           CONSTRAINTS: ${{ matrix.constraints }}
         # Unquoted on purpose: empty on most platforms, and expansion cannot turn < into a redirection
-        run: pip install --only-binary=cryptography . 'pyinstaller>=6.10' $CONSTRAINTS
+        run: pip install --only-binary=cryptography,pillow . 'pyinstaller>=6.10' $CONSTRAINTS
       - name: Build
         run: pyinstaller --noconfirm --clean --onedir --name redmine-mcp packaging/entry.py
       - name: Smoke test
